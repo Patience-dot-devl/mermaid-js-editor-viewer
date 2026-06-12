@@ -3,11 +3,13 @@
 A browser-based visual editor and builder for [Mermaid.js](https://mermaid.js.org/) diagrams. Write Mermaid code with a live preview, or build flowcharts visually with no syntax required.
 
 ![stack](https://img.shields.io/badge/stack-Vite_+_React_+_TS-7c5cff)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
 ## Features
 
 - **Live editor + preview** — CodeMirror editor on the left, instant Mermaid render on the right with inline error messages.
-- **Visual builder** — add nodes (9 shapes) and connections (5 edge styles) through forms; the Mermaid code is generated for you and pushed into the editor.
+- **Visual builder** — a drag-and-drop canvas (powered by React Flow) where you drop nodes (9 shapes), wire up connections (5 edge styles) by dragging between handles, and rename them inline; the Mermaid code is generated for you and pushed into the editor. Includes a minimap and the canvas layout is saved to `localStorage`.
 - **Templates** — ready-made starting points for flowchart, sequence, class, state, ER, Gantt, pie, mindmap, git graph, and user-journey diagrams.
 - **Themes** — switch between `default`, `dark`, `forest`, and `neutral`.
 - **Pan & zoom** — scroll-to-pan, `Ctrl/⌘ + wheel` to zoom, plus zoom controls and reset.
@@ -77,7 +79,7 @@ PWA config lives in `vite.config.ts` (`VitePWA({ ... })`); install icons are in
 | App shell, toolbar, export, persistence | `src/App.tsx` |
 | Code editor (CodeMirror) | `src/components/Editor.tsx` |
 | Mermaid render + pan/zoom | `src/components/Preview.tsx` |
-| Visual flowchart builder | `src/components/Builder.tsx` |
+| Drag-and-drop visual builder (React Flow) | `src/components/CanvasBuilder.tsx` |
 | Flowchart model → Mermaid codegen | `src/lib/flowchart.ts` |
 | Diagram templates | `src/lib/templates.ts` |
 | SVG/PNG/clipboard export | `src/lib/export.ts` |
@@ -85,4 +87,22 @@ PWA config lives in `vite.config.ts` (`VitePWA({ ... })`); install icons are in
 ## Notes
 
 - The visual **Builder** targets flowcharts. For other diagram types, use the **Templates** tab as a starting point and edit the code directly — the live preview validates as you type.
-- Rendering uses `securityLevel: 'loose'` so HTML labels and click bindings work; serve trusted content only.
+- Rendering uses `securityLevel: 'loose'` so HTML labels and click bindings work; serve trusted content only. See [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Contributions are welcome! Bug reports, feature ideas, docs, and code all help.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set up the project and open a
+pull request. To report a security issue, follow [SECURITY.md](SECURITY.md).
+
+## License
+
+Released under the [MIT License](LICENSE). Mermaid.js and the other
+dependencies are the property of their respective authors and carry their own
+licenses — all of them permissive (MIT / ISC / BSD / Apache-2.0). The bundled
+production dependencies and their full license texts are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which you can regenerate with:
+
+```bash
+npm run licenses
+```
