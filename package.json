@@ -2,11 +2,35 @@
   "name": "mermaid-visual-editor",
   "private": true,
   "version": "1.1.0",
+  "description": "A browser-based visual editor and builder for Mermaid.js diagrams, with live preview, a drag-and-drop flowchart canvas, templates, and SVG/PNG export. Runs fully client-side; ships as a web app, browser extension, and PWA.",
+  "license": "MIT",
+  "author": "Patience",
+  "homepage": "https://github.com/Patience-dot-devl/mermaid-js-editor-viewer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Patience-dot-devl/mermaid-js-editor-viewer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Patience-dot-devl/mermaid-js-editor-viewer/issues"
+  },
+  "keywords": [
+    "mermaid",
+    "mermaid-js",
+    "diagram",
+    "flowchart",
+    "editor",
+    "visual-editor",
+    "react",
+    "vite",
+    "pwa",
+    "browser-extension"
+  ],
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "licenses": "node scripts/gen-notices.mjs"
   },
   "dependencies": {
     "@codemirror/language": "^6.10.2",
