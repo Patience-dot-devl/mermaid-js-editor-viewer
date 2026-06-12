@@ -18,6 +18,7 @@ export default function Preview({ code, theme, onSvgRef }: PreviewProps) {
   const [scale, setScale] = useState(1)
   const [tx, setTx] = useState(0)
   const [ty, setTy] = useState(0)
+  const [fullscreen, setFullscreen] = useState(false)
   const drag = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null)
 
   useEffect(() => {
@@ -90,13 +91,29 @@ export default function Preview({ code, theme, onSvgRef }: PreviewProps) {
     setTy(0)
   }
 
+  // Exit fullscreen on Escape
+  useEffect(() => {
+    if (!fullscreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullscreen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fullscreen])
+
   return (
-    <div className="preview" ref={containerRef}>
+    <div className={`preview${fullscreen ? ' fullscreen' : ''}`} ref={containerRef}>
       <div className="preview-controls">
         <button onClick={() => setScale((s) => Math.min(8, s * 1.2))} title="Zoom in">＋</button>
         <button onClick={() => setScale((s) => Math.max(0.1, s / 1.2))} title="Zoom out">－</button>
         <button onClick={resetView} title="Reset view">⤢</button>
         <span className="zoom-label">{Math.round(scale * 100)}%</span>
+        <button
+          onClick={() => setFullscreen((f) => !f)}
+          title={fullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+        >
+          {fullscreen ? '🗗' : '⛶'}
+        </button>
       </div>
       <div
         className="preview-canvas"
