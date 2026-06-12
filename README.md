@@ -52,6 +52,24 @@ Re-run `npm run build` after code changes, then hit the **reload** ↻ button on
 extension card to pick them up. Extension wiring lives in `public/manifest.json` and
 `public/background.js` (both copied verbatim into `dist/` by Vite).
 
+## Install as a PWA (offline app, any browser)
+
+The build is also a **Progressive Web App**: it ships a web manifest and a service
+worker (via [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app/)) that precaches
+every asset, so once installed it launches in its own window and runs fully offline.
+
+1. Serve the build over `http://localhost` or any HTTPS host:
+   ```bash
+   npm run build && npm run preview
+   ```
+2. Open it in Chrome / Edge and click the **Install** icon in the address bar
+   (or *menu → Install Mermaid Visual Editor*).
+3. It opens in a standalone window and works offline; updates are applied
+   automatically on the next launch (`registerType: 'autoUpdate'`).
+
+PWA config lives in `vite.config.ts` (`VitePWA({ ... })`); install icons are in
+`public/icons/pwa-*.png`.
+
 ## How it works
 
 | Area | File |
