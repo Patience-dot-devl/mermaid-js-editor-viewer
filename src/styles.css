@@ -370,3 +370,231 @@ select:focus {
     transform: translateX(-50%) translateY(8px);
   }
 }
+
+/* Pane header with tabs (Visual / Code) */
+.pane-head-tabs {
+  display: flex;
+  padding: 0;
+  gap: 0;
+}
+.pane-head-tabs button {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 16px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 2px solid transparent;
+}
+.pane-head-tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+/* ---- Drag & drop canvas builder ---- */
+.canvas {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.canvas-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.palette-chip {
+  font-size: 11px;
+  padding: 4px 9px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: grab;
+}
+.palette-chip:hover {
+  border-color: var(--accent);
+}
+.palette-chip:active {
+  cursor: grabbing;
+}
+.canvas-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.canvas-dir {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.canvas-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* React Flow surface — dark theme overrides */
+.react-flow {
+  background: var(--bg);
+}
+.react-flow__edge-path,
+.react-flow__connection-path {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--accent);
+}
+.react-flow__edge-text {
+  fill: var(--text);
+  font-size: 11px;
+}
+.react-flow__edge-textbg {
+  fill: var(--panel);
+}
+.react-flow__controls {
+  box-shadow: 0 4px 14px #0006;
+}
+.react-flow__controls button {
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  fill: var(--text);
+}
+.react-flow__controls button:hover {
+  background: #25253580;
+}
+.react-flow__minimap {
+  background: var(--panel);
+}
+
+/* Editable shape blocks */
+.cnode {
+  position: relative;
+  min-width: 96px;
+  max-width: 230px;
+  padding: 12px 16px;
+  background: var(--panel-2);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+}
+.cnode.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #7c5cff55;
+}
+.cnode-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 18px;
+}
+.cnode-label {
+  cursor: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cnode-input {
+  width: 100%;
+  text-align: center;
+  padding: 2px 4px;
+}
+.cnode-handle {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  border: 1.5px solid var(--bg);
+}
+
+/* Shape silhouettes */
+.cnode-round {
+  border-radius: 16px;
+}
+.cnode-stadium {
+  border-radius: 999px;
+}
+.cnode-circle {
+  border-radius: 50%;
+  aspect-ratio: 1;
+  min-width: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+.cnode-cylinder {
+  border-radius: 50% / 18px;
+}
+.cnode-diamond {
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  padding: 22px 30px;
+}
+.cnode-hexagon {
+  clip-path: polygon(22% 0%, 78% 0%, 100% 50%, 78% 100%, 22% 100%, 0% 50%);
+  padding: 12px 28px;
+}
+.cnode-parallelogram {
+  transform: skewX(-12deg);
+}
+.cnode-parallelogram .cnode-inner {
+  transform: skewX(12deg);
+}
+.cnode-subroutine {
+  border-left-width: 4px;
+  border-right-width: 4px;
+}
+
+/* Floating inspector for the selected block / connection */
+.inspector {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 210px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 28px #0007;
+}
+.inspector-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.inspector input,
+.inspector select {
+  width: 100%;
+}
+.canvas-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 6;
+  max-width: 60%;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
