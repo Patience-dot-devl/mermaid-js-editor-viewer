@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Mermaid Visual Editor",
   "description": "Self-contained editor and viewer for Mermaid diagrams. Build, preview, pan/zoom and fullscreen complex flows.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "action": {
     "default_title": "Open Mermaid Visual Editor",
     "default_icon": {
