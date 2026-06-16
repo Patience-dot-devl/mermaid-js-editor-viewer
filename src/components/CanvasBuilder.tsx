@@ -9,7 +9,9 @@ import {
   Handle,
   Position,
   MarkerType,
+  NodeResizer,
   addEdge,
+  reconnectEdge,
   useNodesState,
   useEdgesState,
   useReactFlow,
@@ -25,6 +27,7 @@ import {
   EDGE_LABELS,
   SHAPE_LABELS,
   generateCode,
+  parseFlowchart,
   type Direction,
   type EdgeType,
   type FlowModel,
@@ -44,12 +47,19 @@ import { copyText, downloadText } from '../lib/export'
 
 interface CanvasBuilderProps {
   onGenerate: (code: string) => void
+  code: string
 }
 
 type ShapeNodeData = { label: string; shape: NodeShape }
 type ShapeNode = Node<ShapeNodeData, 'shape'>
 type N8nNode = Node<N8nData, 'n8n'>
+type GroupData = { label: string }
+type GroupNode = Node<GroupData, 'group'>
 type EdgeData = { label: string; type: EdgeType }
+
+// padding around grouped members + room for the subgraph label header
+const GROUP_PAD = 26
+const GROUP_HEADER = 22
 
 const STORAGE_KEY = 'mermaid-editor:canvas'
 
@@ -98,9 +108,11 @@ function decorateEdge(type: EdgeType, label: string): Partial<Edge> {
 
 // ---- mermaid code generation from the live graph -------------------------
 function toCode(nodes: Node[], edges: Edge[], direction: Direction): string {
+  const flowNodes = nodes.filter((n) => n.type !== 'group')
+  const groups = nodes.filter((n) => n.type === 'group')
   const model: FlowModel = {
     direction,
-    nodes: nodes.map((n) => {
+    nodes: flowNodes.map((n) => {
       if (n.type === 'n8n') {
         const d = n.data as N8nData
         return { id: n.id, label: d.name, shape: n8nMermaidShape(n8nType(d.key).category) }
@@ -112,6 +124,13 @@ function toCode(nodes: Node[], edges: Edge[], direction: Direction): string {
       const d = (e.data ?? {}) as EdgeData
       return { id: e.id, from: e.source, to: e.target, label: d.label ?? '', type: d.type ?? 'arrow' }
     }),
+    subgraphs: groups
+      .map((g) => ({
+        id: g.id,
+        label: (g.data as GroupData).label || g.id,
+        children: flowNodes.filter((n) => n.parentId === g.id).map((n) => n.id),
+      }))
+      .filter((s) => s.children.length),
   }
   return generateCode(model)
 }
@@ -244,7 +263,47 @@ function N8nNodeView({ id, data, selected }: NodeProps<N8nNode>) {
   )
 }
 
-const nodeTypes = { shape: ShapeNodeView, n8n: N8nNodeView }
+// ---- subgraph container ---------------------------------------------------
+function GroupNodeView({ id, data, selected }: NodeProps<GroupNode>) {
+  const { setNodes } = useReactFlow()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(data.label)
+
+  useEffect(() => setDraft(data.label), [data.label])
+
+  const commit = useCallback(() => {
+    setEditing(false)
+    setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, data: { ...n.data, label: draft } } : n)))
+  }, [draft, id, setNodes])
+
+  return (
+    <div className={`cgroup${selected ? ' is-selected' : ''}`}>
+      <NodeResizer minWidth={120} minHeight={80} isVisible={selected} />
+      <div className="cgroup-label nodrag">
+        {editing ? (
+          <input
+            className="cnode-input"
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit()
+              if (e.key === 'Escape') {
+                setDraft(data.label)
+                setEditing(false)
+              }
+            }}
+          />
+        ) : (
+          <span onDoubleClick={() => setEditing(true)}>{data.label || 'Subgraph'}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const nodeTypes = { shape: ShapeNodeView, n8n: N8nNodeView, group: GroupNodeView }
 
 // ---- persisted / default graph -------------------------------------------
 function loadGraph(): { direction: Direction; nodes: Node[]; edges: Edge[] } {
@@ -277,7 +336,15 @@ interface Snapshot {
 function snapshotOf(nodes: Node[], edges: Edge[], direction: Direction): Snapshot {
   return {
     direction,
-    nodes: nodes.map((n) => ({ id: n.id, type: n.type, position: { ...n.position }, data: n.data })),
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      type: n.type,
+      position: { ...n.position },
+      data: n.data,
+      parentId: n.parentId,
+      extent: n.extent,
+      style: n.style ? { ...n.style } : undefined,
+    })),
     edges: edges.map((e) => ({ ...e, selected: false })),
   }
 }
@@ -285,12 +352,12 @@ function snapshotOf(nodes: Node[], edges: Edge[], direction: Direction): Snapsho
 function signatureOf(nodes: Node[], edges: Edge[], direction: Direction): string {
   return JSON.stringify({
     d: direction,
-    n: nodes.map((n) => [n.id, n.type, Math.round(n.position.x), Math.round(n.position.y), n.data]),
+    n: nodes.map((n) => [n.id, n.type, Math.round(n.position.x), Math.round(n.position.y), n.data, n.parentId]),
     e: edges.map((e) => [e.id, e.source, e.target, e.sourceHandle, e.targetHandle, e.data]),
   })
 }
 
-function Canvas({ onGenerate }: CanvasBuilderProps) {
+function Canvas({ onGenerate, code }: CanvasBuilderProps) {
   const initial = useMemo(loadGraph, [])
   const [direction, setDirection] = useState<Direction>(initial.direction)
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(initial.nodes)
@@ -404,11 +471,13 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
     const { selNodes: sel, nodes: ns, edges: es } = ref.current
     if (!sel.length) return
     const ids = new Set(sel.map((n) => n.id))
+    // groups don't copy; pasted nodes land at the top level (no dangling parent)
+    const copyable = ns.filter((n) => ids.has(n.id) && n.type !== 'group')
     clipboard.current = {
-      nodes: ns.filter((n) => ids.has(n.id)).map((n) => snapshotOf([n], [], 'TD').nodes[0]),
+      nodes: copyable.map((n) => ({ ...snapshotOf([n], [], 'TD').nodes[0], parentId: undefined, extent: undefined })),
       edges: es.filter((e) => ids.has(e.source) && ids.has(e.target)),
     }
-    flash(`Copied ${sel.length} node${sel.length > 1 ? 's' : ''}`)
+    flash(`Copied ${copyable.length} node${copyable.length > 1 ? 's' : ''}`)
   }, [flash])
 
   const paste = useCallback(() => {
@@ -469,6 +538,13 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
     [setEdges],
   )
 
+  // drag a link's endpoint onto another node/handle to repoint it (label/type kept)
+  const onReconnect = useCallback(
+    (oldEdge: Edge, newConn: Connection) =>
+      setEdges((es) => reconnectEdge(oldEdge, newConn, es)),
+    [setEdges],
+  )
+
   const addShape = useCallback(
     (shape: NodeShape, position: { x: number; y: number }) => {
       setNodes((ns) => [
@@ -524,10 +600,40 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
   const patchEdge = (id: string, type: EdgeType, label: string) =>
     setEdges((es) => es.map((e) => (e.id === id ? { ...e, ...decorateEdge(type, label) } : e)))
 
+  // flip the arrow: swap endpoints and let React Flow re-pick valid handles
+  const reverseEdge = (id: string) =>
+    setEdges((es) =>
+      es.map((e) =>
+        e.id === id
+          ? { ...e, source: e.target, target: e.source, sourceHandle: null, targetHandle: null }
+          : e,
+      ),
+    )
+
+  // free a deleted group's children: drop the parent link, restore absolute coords
+  const freeOrphans = (ns: Node[], removedGroups: Set<string>): Node[] => {
+    if (!removedGroups.size) return ns
+    const gpos = new Map(ns.filter((n) => removedGroups.has(n.id)).map((n) => [n.id, n.position]))
+    return ns.map((n) =>
+      n.parentId && removedGroups.has(n.parentId)
+        ? {
+            ...n,
+            parentId: undefined,
+            extent: undefined,
+            position: {
+              x: n.position.x + (gpos.get(n.parentId)?.x ?? 0),
+              y: n.position.y + (gpos.get(n.parentId)?.y ?? 0),
+            },
+          }
+        : n,
+    )
+  }
+
   const deleteSelected = () => {
     if (selNodes.length) {
       const ids = new Set(selNodes.map((n) => n.id))
-      setNodes((ns) => ns.filter((n) => !ids.has(n.id)))
+      const groupIds = new Set(selNodes.filter((n) => n.type === 'group').map((n) => n.id))
+      setNodes((ns) => freeOrphans(ns, groupIds).filter((n) => !ids.has(n.id)))
       setEdges((es) => es.filter((e) => !ids.has(e.source) && !ids.has(e.target)))
       setSelNodes([])
     }
@@ -535,6 +641,69 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
       setEdges((es) => es.filter((e) => e.id !== selEdge.id))
       setSelEdge(null)
     }
+  }
+
+  // Delete-key path: keep a deleted group's children, just un-parent them.
+  const onBeforeDelete = useCallback(
+    async ({ nodes: del, edges: delE }: { nodes: Node[]; edges: Edge[] }) => {
+      const groupIds = new Set(del.filter((n) => n.type === 'group').map((n) => n.id))
+      if (!groupIds.size) return { nodes: del, edges: delE }
+      setNodes((ns) => freeOrphans(ns, groupIds))
+      // don't delete children that were only pulled in because their group went away
+      const keep = del.filter((n) => !(n.parentId && groupIds.has(n.parentId)))
+      return { nodes: keep, edges: delE }
+    },
+    [setNodes],
+  )
+
+  // ---- subgraph grouping ----
+  const groupSelection = () => {
+    const sel = selNodes.filter((n) => n.type !== 'group' && !n.parentId)
+    if (sel.length < 1) {
+      flash('Select ungrouped nodes to group')
+      return
+    }
+    const box = sel.map((n) => ({
+      x: n.position.x,
+      y: n.position.y,
+      w: n.measured?.width ?? (n.width as number) ?? 150,
+      h: n.measured?.height ?? (n.height as number) ?? 44,
+    }))
+    const minX = Math.min(...box.map((b) => b.x))
+    const minY = Math.min(...box.map((b) => b.y))
+    const maxX = Math.max(...box.map((b) => b.x + b.w))
+    const maxY = Math.max(...box.map((b) => b.y + b.h))
+    const gx = minX - GROUP_PAD
+    const gy = minY - GROUP_PAD - GROUP_HEADER
+    const gid = nextId()
+    const group: Node = {
+      id: gid,
+      type: 'group',
+      position: { x: gx, y: gy },
+      data: { label: 'Subgraph' },
+      style: { width: maxX - minX + GROUP_PAD * 2, height: maxY - minY + GROUP_PAD * 2 + GROUP_HEADER },
+    }
+    const selIds = new Set(sel.map((n) => n.id))
+    setNodes((ns) => [
+      group,
+      ...ns.map((n) =>
+        selIds.has(n.id)
+          ? {
+              ...n,
+              parentId: gid,
+              extent: 'parent' as const,
+              position: { x: n.position.x - gx, y: n.position.y - gy },
+              selected: false,
+            }
+          : n,
+      ),
+    ])
+    flash(`Grouped ${sel.length} node${sel.length > 1 ? 's' : ''}`)
+  }
+
+  const ungroup = (groupId: string) => {
+    setNodes((ns) => freeOrphans(ns, new Set([groupId])).filter((n) => n.id !== groupId))
+    setSelNodes([])
   }
 
   const clearAll = () => {
@@ -545,10 +714,75 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
   }
 
   const autoLayout = useCallback(() => {
-    const pos = layoutGraph(nodes, edges, direction)
+    // Only top-level, non-group nodes have absolute coords the layout can place.
+    const flat = nodes.filter((n) => n.type !== 'group' && !n.parentId)
+    const pos = layoutGraph(flat, edges, direction)
     setNodes((ns) => ns.map((n) => (pos.has(n.id) ? { ...n, position: pos.get(n.id)! } : n)))
     window.setTimeout(() => fitView({ duration: 300, padding: 0.2 }), 60)
   }, [nodes, edges, direction, setNodes, fitView])
+
+  // ---- parse the current mermaid code back into the canvas ----
+  const importFromCode = () => {
+    const parsed = parseFlowchart(code)
+    if (!parsed || !parsed.nodes.length) {
+      flash('No flowchart found in the code')
+      return
+    }
+    const pos = layoutGraph(
+      parsed.nodes.map((n) => ({ id: n.id, position: { x: 0, y: 0 } })),
+      parsed.edges.map((e) => ({ source: e.from, target: e.to })),
+      parsed.direction,
+    )
+    const abs = new Map(parsed.nodes.map((n) => [n.id, pos.get(n.id) ?? { x: 0, y: 0 }]))
+    const parentOf = new Map<string, { id: string; gx: number; gy: number }>()
+    const groupNodes: Node[] = []
+
+    for (const s of parsed.subgraphs) {
+      const members = s.children.filter((id) => abs.has(id))
+      if (!members.length) continue
+      const minX = Math.min(...members.map((id) => abs.get(id)!.x))
+      const minY = Math.min(...members.map((id) => abs.get(id)!.y))
+      const maxX = Math.max(...members.map((id) => abs.get(id)!.x + 150))
+      const maxY = Math.max(...members.map((id) => abs.get(id)!.y + 44))
+      const gx = minX - GROUP_PAD
+      const gy = minY - GROUP_PAD - GROUP_HEADER
+      groupNodes.push({
+        id: s.id,
+        type: 'group',
+        position: { x: gx, y: gy },
+        data: { label: s.label },
+        style: { width: maxX - minX + GROUP_PAD * 2, height: maxY - minY + GROUP_PAD * 2 + GROUP_HEADER },
+      })
+      members.forEach((id) => parentOf.set(id, { id: s.id, gx, gy }))
+    }
+
+    const flowNodes: Node[] = parsed.nodes.map((n) => {
+      const p = abs.get(n.id)!
+      const parent = parentOf.get(n.id)
+      return {
+        id: n.id,
+        type: 'shape',
+        position: parent ? { x: p.x - parent.gx, y: p.y - parent.gy } : { ...p },
+        data: { label: n.label, shape: n.shape },
+        ...(parent ? { parentId: parent.id, extent: 'parent' as const } : {}),
+      }
+    })
+
+    setNodes([...groupNodes, ...flowNodes])
+    setEdges(
+      parsed.edges.map((e) => ({
+        id: nextEdgeId(),
+        source: e.from,
+        target: e.to,
+        ...decorateEdge(e.type, e.label),
+      })),
+    )
+    setDirection(parsed.direction)
+    setSelNodes([])
+    setSelEdge(null)
+    window.setTimeout(() => fitView({ duration: 300, padding: 0.2 }), 80)
+    flash(`Loaded ${parsed.nodes.length} node${parsed.nodes.length > 1 ? 's' : ''} from code`)
+  }
 
   const applyAlign = (kind: AlignKind) => {
     const sized = selNodes.map((n) => ({
@@ -711,6 +945,13 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
               ))}
             </select>
           </label>
+          <button
+            className="mini"
+            onClick={importFromCode}
+            title="Parse the Mermaid code in the Code tab and rebuild the canvas"
+          >
+            Code → Canvas
+          </button>
           <div className="btn-group">
             <button className="mini" onClick={() => fileRef.current?.click()} title="Import an n8n workflow JSON">
               Import n8n
@@ -740,6 +981,8 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
+          onReconnect={onReconnect}
+          onBeforeDelete={onBeforeDelete}
           onSelectionChange={onSelectionChange}
           deleteKeyCode={['Backspace', 'Delete']}
           multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
@@ -783,6 +1026,14 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
                 </button>
               </>
             )}
+            {selNodes.some((n) => n.type !== 'group' && !n.parentId) && (
+              <>
+                <span className="align-sep" />
+                <button className="mini" onClick={groupSelection} title="Wrap selection in a subgraph">
+                  ⊞ Group
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -794,6 +1045,19 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
                 onName={(name) => patchNode(selNode.id, { name })}
                 onParams={(parameters) => patchNode(selNode.id, { parameters })}
               />
+            )}
+            {selNode && selNode.type === 'group' && (
+              <>
+                <div className="inspector-title">Subgraph</div>
+                <input
+                  value={(selNode.data as GroupData).label}
+                  placeholder="Subgraph title"
+                  onChange={(e) => patchNode(selNode.id, { label: e.target.value })}
+                />
+                <button className="mini" onClick={() => ungroup(selNode.id)} title="Dissolve the subgraph, keep its nodes">
+                  Ungroup
+                </button>
+              </>
             )}
             {selNode && selNode.type === 'shape' && (
               <>
@@ -833,18 +1097,23 @@ function Canvas({ onGenerate }: CanvasBuilderProps) {
                     </option>
                   ))}
                 </select>
+                <button className="mini" onClick={() => reverseEdge(selEdge.id)}>
+                  ⇄ Reverse direction
+                </button>
               </>
             )}
-            <button className="mini danger" onClick={deleteSelected}>
-              Delete
-            </button>
+            {selNode?.type !== 'group' && (
+              <button className="mini danger" onClick={deleteSelected}>
+                {selEdge && !selNodes.length ? 'Remove connection' : 'Delete'}
+              </button>
+            )}
           </div>
         )}
 
         {notice && <div className="canvas-notice">{notice}</div>}
 
         <div className="canvas-hint">
-          Drag a node in · double-click to rename · drag between dots to connect · ⌘Z undo
+          Drag a node in · double-click to rename · drag between dots to connect · drag a link end to repoint it · select nodes → Group · ⌘Z undo
         </div>
       </div>
     </div>

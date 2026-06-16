@@ -126,7 +126,7 @@ export default function App() {
               </button>
             </div>
             {editMode === 'visual' ? (
-              <CanvasBuilder onGenerate={setCode} />
+              <CanvasBuilder onGenerate={setCode} code={code} />
             ) : (
               <Editor value={code} onChange={setCode} />
             )}
